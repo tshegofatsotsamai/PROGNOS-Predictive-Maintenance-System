@@ -1,0 +1,5 @@
+{
+  "medium_boost": 1.4,
+  "high_boost": 2.0,
+  "selected_model_config": "Weighted_XGB_depth10"
+}
