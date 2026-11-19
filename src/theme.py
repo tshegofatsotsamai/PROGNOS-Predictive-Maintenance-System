@@ -263,6 +263,7 @@ def inject_theme():
             background: {c['surface']};
             border: 1px solid {c['border']};
             border-radius: 12px;
+            overflow: hidden;
         }}
         .pgn-gauge-wrap img {{
             width: min(100%, 420px);
@@ -432,20 +433,20 @@ def kpi_html(label: str, value, hint: str = "", kind: str = "accent") -> str:
 
 
 def probability_bars_html(probabilities: dict) -> str:
+    # Compact HTML (no leading indent). Streamlit markdown treats indented
+    # blocks as code, which rendered these bars as a code listing.
     rows = []
     for cls in config.CLASS_ORDER:
         p = float(probabilities.get(cls, 0.0))
         color = risk_color(cls)
         rows.append(
-            f"""
-            <div class="pgn-prob-row">
-                <span>{cls}</span>
-                <span style="font-weight:700;color:{color}">{p:.1%}</span>
-            </div>
-            <div class="pgn-prob-track">
-                <div class="pgn-prob-fill" style="width:{p * 100:.1f}%;background:{color};"></div>
-            </div>
-            """
+            '<div class="pgn-prob-row">'
+            f"<span>{escape(cls)}</span>"
+            f'<span style="font-weight:700;color:{color}">{p:.1%}</span>'
+            "</div>"
+            '<div class="pgn-prob-track">'
+            f'<div class="pgn-prob-fill" style="width:{p * 100:.1f}%;background:{color};"></div>'
+            "</div>"
         )
     return f'<div class="pm-card">{"".join(rows)}</div>'
 
@@ -467,11 +468,13 @@ def health_gauge_svg(score: float, title: str, band: str) -> str:
     end_deg = 180.0 - (score / 100.0) * 180.0
     sx, sy = _polar(cx, cy, r, start_deg)
     ex, ey = _polar(cx, cy, r, end_deg)
-    large = 1 if score > 50 else 0
+    # Semicircle sweep is at most 180°, so the large-arc flag must stay 0.
+    # Using score > 50 (as if this were a full circle) drew the long way
+    # around below the dial for values between 50 and 100.
     value_arc = ""
     if score > 0.4:
         value_arc = (
-            f'<path d="M {sx:.2f} {sy:.2f} A {r} {r} 0 {large} 1 {ex:.2f} {ey:.2f}" '
+            f'<path d="M {sx:.2f} {sy:.2f} A {r} {r} 0 0 1 {ex:.2f} {ey:.2f}" '
             f'fill="none" stroke="{color}" stroke-width="16" stroke-linecap="round"/>'
         )
 

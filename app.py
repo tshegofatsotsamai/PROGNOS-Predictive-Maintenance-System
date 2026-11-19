@@ -38,7 +38,6 @@ pages = [
     st.Page("pages/6_Maintenance.py", title="Maintenance", icon=":material/build:"),
     st.Page("pages/7_Model_Performance.py", title="Model Performance", icon=":material/query_stats:"),
     st.Page("pages/8_Live_Simulation.py", title="Live Simulation", icon=":material/play_circle:"),
-    st.Page("pages/9_System_Information.py", title="System Information", icon=":material/info:"),
 ]
 
 st.navigation(pages).run()

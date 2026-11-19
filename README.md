@@ -121,7 +121,6 @@ pages/
   6_Maintenance.py         Prioritised maintenance queue
   7_Model_Performance.py   Honest evaluation metrics
   8_Live_Simulation.py     Sequential historical replay
-  9_System_Information.py  Architecture & limitations summary
 src/
   config.py                Single source of truth: schema, thresholds, weights, theme
   preprocessing.py         RUL construction + rolling-window features (train & infer)

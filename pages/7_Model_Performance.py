@@ -3,17 +3,13 @@ import streamlit as st
 
 from src import config
 from src.theme import inject_theme, render_header
-from src.data_loader import load_metrics, load_boosts
+from src.data_loader import load_metrics
 
 inject_theme()
-render_header(
-    "Model Performance",
-    "Evaluation on the untouched test_FD001 set.",
-)
+render_header("Model Performance")
 
 try:
     metrics = load_metrics()
-    boosts = load_boosts()
 except FileNotFoundError:
     st.warning("No trained artifacts found yet. Run `python run_project.py` first.")
     st.stop()
@@ -44,23 +40,6 @@ cm_df = pd.DataFrame(
     columns=[f"Predicted {c}" for c in metrics["confusion_matrix_labels"]],
 )
 st.dataframe(cm_df, width='stretch')
-
-st.markdown("### Decision calibration in use")
-st.markdown(
-    f"""
-    <div class="pm-card">
-    Selected configuration: <b>{boosts['selected_model_config']}</b><br>
-    Medium-class decision boost: <b>{boosts['medium_boost']}</b><br>
-    High-class decision boost: <b>{boosts['high_boost']}</b><br><br>
-    <span class="pm-subtle">
-    These boosts were tuned only on a validation split carved out of the
-    training engines, then applied once to the untouched test set above —
-    they were not adjusted against test-set results.
-    </span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
 
 with st.expander("Full classification report (raw)"):
     st.json(metrics["classification_report"])

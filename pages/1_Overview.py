@@ -17,8 +17,7 @@ st.markdown(
         <p class="pm-subtle" style="font-size:1.02rem; max-width:640px; margin-bottom:0;">
             {config.BRAND_TAGLINE}. Predicts equipment failure risk from sensor
             telemetry, scores equipment health, explains its reasoning, and
-            recommends maintenance action — built on the NASA C-MAPSS FD001
-            turbofan degradation dataset.
+            recommends maintenance action.
         </p>
     </div>
     """,
@@ -158,16 +157,3 @@ for col, (abbrev, page_path, label, desc, icon) in zip(nav_cols, nav_items):
             unsafe_allow_html=True,
         )
         st.page_link(page_path, label=f"Open {label}", icon=icon)
-
-st.markdown("")
-st.markdown(
-    """
-    <p class="pm-subtle">
-    This is a decision-support tool built on a supervised classification
-    model trained on historical run-to-failure data. It estimates
-    failure-risk category and does not perform a physical diagnosis of
-    equipment condition.
-    </p>
-    """,
-    unsafe_allow_html=True,
-)

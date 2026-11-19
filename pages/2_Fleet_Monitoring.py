@@ -5,7 +5,6 @@ from src.theme import inject_theme, kpi_html, render_header, risk_badge_html
 from src.data_loader import load_feature_frames
 from src.model_service import get_model_service
 from src.health_score import compute_health_score, health_band
-from src.selection_state import set_selected_engine
 
 inject_theme()
 render_header(
@@ -85,13 +84,3 @@ st.markdown(
     f'<b>{selected_row["Health score"]:.0f}/100</b> ({selected_row["Health band"]})</div>',
     unsafe_allow_html=True,
 )
-
-col_a, col_b = st.columns(2)
-with col_a:
-    if st.button(f"Open engine {selected_engine} in Engine Analysis", icon=":material/precision_manufacturing:"):
-        set_selected_engine(selected_engine)
-        st.switch_page("pages/3_Engine_Analysis.py")
-with col_b:
-    if st.button(f"Explain engine {selected_engine}'s prediction", icon=":material/account_tree:"):
-        set_selected_engine(selected_engine)
-        st.switch_page("pages/5_Explainability.py")

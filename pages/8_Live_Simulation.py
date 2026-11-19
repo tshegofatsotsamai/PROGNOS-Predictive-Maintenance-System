@@ -9,23 +9,7 @@ from src.data_loader import load_feature_frames
 from src.simulation import EngineSimulation
 
 inject_theme()
-render_header(
-    "Live Simulation",
-    "Replay a selected engine's recorded cycles through the same prediction pipeline used across the system.",
-)
-st.markdown(
-    """
-    <div class="pm-card">
-    <b>This is a simulation, not live telemetry.</b> C-MAPSS is historical
-    data — there is no physical machine reporting in real time. This page
-    replays a selected engine's <b>actual recorded cycles, in order</b>,
-    through the same prediction, health-score and recommendation logic used
-    everywhere else in this system. No sensor data is generated or randomised.
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-st.markdown("")
+render_header("Live Simulation")
 
 try:
     _, df_test = load_feature_frames()
@@ -60,15 +44,18 @@ if col_c.button("Restart", icon=":material/replay:"):
     st.session_state.sim_running = False
     st.session_state.sim_history = []
     sim.reset()
-speed = col_d.slider("Speed (s/cycle)", 0.1, 2.0, 0.5, 0.1)
-
-progress_slot = st.empty()
-metrics_slot = st.empty()
-chart_slot = st.empty()
-log_slot = st.empty()
+col_d.slider("Speed (s/cycle)", 0.1, 2.0, 0.5, 0.1, key="sim_speed")
 
 
-def render(index):
+def _rerun_playback():
+    try:
+        st.rerun(scope="fragment")
+    except TypeError:
+        st.rerun()
+
+
+def _render_playback():
+    index = st.session_state.sim_index
     step = sim.step(index)
 
     # Avoid duplicating the current cycle when Streamlit reruns while paused or
@@ -83,38 +70,37 @@ def render(index):
             "risk": step.risk_label,
         })
 
-    progress_slot.progress(
+    st.progress(
         (index + 1) / len(sim),
         text=f"Cycle {step.cycle} ({index + 1}/{len(sim)})",
     )
 
-    with metrics_slot.container():
-        c1, c2, c3, c4 = st.columns(4)
-        c1.markdown(
-            f"**Risk**<br>{risk_badge_html(step.risk_label)}",
-            unsafe_allow_html=True,
-        )
-        c2.metric("Health score", f"{step.health_score:.0f}/100", help=step.health_band)
-        c3.metric("Confidence", f"{max(step.probabilities.values()):.1%}")
-        c4.metric("Recommendation", step.recommendation["urgency"])
+    c1, c2, c3, c4 = st.columns(4)
+    c1.markdown(
+        f"**Risk**<br>{risk_badge_html(step.risk_label)}",
+        unsafe_allow_html=True,
+    )
+    c2.metric("Health score", f"{step.health_score:.0f}/100", help=step.health_band)
+    c3.metric("Confidence", f"{max(step.probabilities.values()):.1%}")
+    c4.metric("Recommendation", step.recommendation["urgency"])
 
-        if step.risk_changed:
-            st.warning(f"Risk state changed to **{step.risk_label}** at cycle {step.cycle}.")
+    if step.risk_changed:
+        st.warning(f"Risk state changed to **{step.risk_label}** at cycle {step.cycle}.")
 
     hist_df = pd.DataFrame(st.session_state.sim_history).set_index("cycle")
-    with chart_slot.container():
-        render_single_line(hist_df[["health_score"]], "health_score", height=280, y_title="Health score")
+    render_single_line(hist_df[["health_score"]], "health_score", height=280, y_title="Health score")
+    st.markdown(f"**Maintenance guidance:** {step.recommendation['detail']}")
 
-    with log_slot.container():
-        st.markdown(f"**Maintenance guidance:** {step.recommendation['detail']}")
+    if st.session_state.sim_running and st.session_state.sim_index < len(sim) - 1:
+        time.sleep(st.session_state.sim_speed)
+        st.session_state.sim_index += 1
+        _rerun_playback()
+    elif st.session_state.sim_index >= len(sim) - 1:
+        st.session_state.sim_running = False
+        st.success("Simulation reached the last recorded cycle for this engine.")
 
 
-render(st.session_state.sim_index)
-
-if st.session_state.sim_running and st.session_state.sim_index < len(sim) - 1:
-    time.sleep(speed)
-    st.session_state.sim_index += 1
-    st.rerun()
-elif st.session_state.sim_index >= len(sim) - 1:
-    st.session_state.sim_running = False
-    st.success("Simulation reached the last recorded cycle for this engine.")
+if hasattr(st, "fragment"):
+    st.fragment(_render_playback)()
+else:
+    _render_playback()

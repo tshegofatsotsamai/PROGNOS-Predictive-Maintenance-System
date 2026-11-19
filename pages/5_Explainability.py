@@ -10,7 +10,7 @@ from src.selection_state import engine_selectbox
 inject_theme()
 render_header(
     "Explainability",
-    "SHAP explanations computed directly from the trained XGBoost model — these are not illustrative placeholders.",
+    "SHAP-based Explainable AI (XAI)",
 )
 
 try:

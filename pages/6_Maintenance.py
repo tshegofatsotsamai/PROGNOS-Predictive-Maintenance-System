@@ -10,7 +10,7 @@ from src.selection_state import engine_selectbox
 inject_theme()
 render_header(
     "Maintenance",
-    "Maintenance recommendations derived from predicted risk category — prioritised, not a substitute for technician judgement.",
+    "Maintenance recommendations derived from predicted risk category",
 )
 
 try:
