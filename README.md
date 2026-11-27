@@ -1,7 +1,5 @@
 # PROGNOS — Intelligent Predictive Maintenance System for Industrial Equipment
 
-**Live Demo:** [Explore PROGNOS](https://prognos-predictive-maintenance-system.streamlit.app/)
-
 <img width="1914" height="774" alt="Screenshot 2026-11-27 220358" src="https://github.com/user-attachments/assets/27a36c56-2fe6-435f-9611-e1ec5e67c54d" />
 
 Final-year BSc Computer Science and Statistics capstone project. A decision-support
