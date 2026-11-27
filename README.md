@@ -1,5 +1,7 @@
 # PROGNOS — Intelligent Predictive Maintenance System for Industrial Equipment
 
+**Live Demo:** [Explore PROGNOS](https://prognos-predictive-maintenance-system.streamlit.app/)
+
 Final-year BSc Computer Science and Statistics capstone project. A decision-support
 dashboard for equipment failure-risk monitoring, built around a trained XGBoost
 classifier on the NASA C-MAPSS FD001 turbofan degradation dataset.
