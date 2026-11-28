@@ -6,7 +6,7 @@ The system analyses historical turbofan engine sensor measurements, applies engi
 
 Beyond prediction, PROGNOS translates model outputs into interpretable health scores, SHAP-based explanations, and maintenance recommendations, providing a structured decision-support interface for equipment monitoring.
 
-**Live Application:** [Explore PROGNOS](https://prognos-predictive-maintenance-system.streamlit.app/)
+Application live demo is included in the About section of this repository.
 
 <img width="1914" height="774" alt="Screenshot 2026-11-27 220358" src="https://github.com/user-attachments/assets/27a36c56-2fe6-435f-9611-e1ec5e67c54d" />
 
