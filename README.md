@@ -1,177 +1,469 @@
-# PROGNOS — Intelligent Predictive Maintenance System for Industrial Equipment
+# PROGNOS: An Intelligent Predictive Maintenance System for Industrial Equipment
+
+**PROGNOS** is an intelligent predictive maintenance system developed to identify potential equipment failure risks through machine learning and explainable artificial intelligence.
+
+The system analyses historical turbofan engine sensor measurements, applies engineered features to a trained XGBoost classification model, and classifies equipment into Low, Medium, and High failure-risk categories.
+
+Beyond prediction, PROGNOS translates model outputs into interpretable health scores, SHAP-based explanations, and maintenance recommendations, providing a structured decision-support interface for equipment monitoring.
+
+**Live Application:** [Explore PROGNOS](https://prognos-predictive-maintenance-system.streamlit.app/)
 
 <img width="1914" height="774" alt="Screenshot 2026-11-27 220358" src="https://github.com/user-attachments/assets/27a36c56-2fe6-435f-9611-e1ec5e67c54d" />
 
-Final-year BSc Computer Science and Statistics capstone project. A decision-support
-dashboard for equipment failure-risk monitoring, built around a trained XGBoost
-classifier on the NASA C-MAPSS FD001 turbofan degradation dataset.
+---
 
-## What this system does
+## 1. Problem Statement
 
-Given an engine's sensor history, the system:
+Traditional maintenance strategies often rely on scheduled inspections or corrective maintenance after equipment failure has occurred.
 
-1. Classifies the current operating cycle into a **Low / Medium / High** failure-risk
-   category using a trained XGBoost model.
-2. Converts that prediction into a reproducible **0–100 health score**.
-3. Explains the individual prediction using **SHAP** (computed from the actual model,
-   not illustrative placeholders).
-4. Produces a **maintenance recommendation** appropriate to the risk category.
-5. Optionally replays a real engine's historical cycles through the same pipeline in
-   **Live Simulation**, to demonstrate the workflow over time.
+Although these approaches are widely used, they can result in unnecessary maintenance activities, unexpected equipment downtime, and increased operational costs.
 
-This is a decision-support tool, not a physical diagnostic system. A High-risk flag
-means the model estimates elevated failure risk — it does not confirm a specific
-component has failed, and a qualified technician should verify before acting on it.
+Predictive maintenance offers an alternative by using historical operational data and machine learning to identify patterns associated with equipment degradation and potential failure.
 
-## Dataset
+However, identifying elevated failure risk is only part of the problem. Maintenance personnel also need to understand the factors contributing to a prediction and determine the appropriate response.
 
-**NASA C-MAPSS Turbofan Engine Degradation Simulation — FD001**
+PROGNOS addresses these challenges by combining failure-risk classification, model explainability, equipment health scoring, and maintenance recommendations within a single interactive application.
 
-- `train_FD001.csv` or `train_FD001.txt` — 100 engines, run to actual failure
-- `test_FD001.csv` or `test_FD001.txt` — 100 engines, cut off *before* failure
-- `RUL_FD001.csv` or `RUL_FD001.txt` — true remaining useful life at each test engine's cutoff cycle
+## 2. System Overview
 
-Remaining Useful Life (RUL) is derived from these files to construct the
-Low/Medium/High risk labels used as the model's training target. **RUL itself is not
-supplied to the model as an input feature** — this avoids target leakage.
+PROGNOS implements an end-to-end machine learning workflow using the NASA C-MAPSS turbofan engine degradation dataset.
 
-Column naming expected by this project (rename your files' headers if needed):
-`unit_number, time_cycles, setting_1, setting_2, setting_3, sensor_1 ... sensor_21`.
+For each engine, the system processes its sensor history and generates a failure-risk classification based on its engineered operating characteristics.
 
-## Target construction
+The resulting predictions are presented through an interactive Streamlit dashboard.
 
-- **Training engines** run to failure, so `RUL = max_cycle_for_engine − current_cycle`.
-- **Test engines** are cut off early, so `RUL_FD001` anchors the true remaining life at
-  each engine's last recorded cycle; earlier rows are computed as
-  `anchor_RUL + (last_recorded_cycle − current_cycle)`.
-- Risk label thresholds (in `src/config.py`): `RUL ≤ 30` → **High**,
-  `30 < RUL ≤ 100` → **Medium**, `RUL > 100` → **Low**. These were set from
-  literature convention, not tuned against the test set.
+The system provides the following capabilities:
 
-## Feature engineering
+- **Failure-Risk Classification:** Classifies engine operating conditions into Low, Medium, and High risk categories.
+- **Equipment Health Scoring:** Converts predicted class probabilities into a numerical health score ranging from 0 to 100.
+- **Model Explainability:** Uses SHAP to identify the sensor features contributing to individual predictions.
+- **Maintenance Recommendations:** Associates predicted risk categories with appropriate maintenance actions.
+- **Fleet Monitoring:** Provides an overview of engine conditions and their corresponding risk classifications.
+- **Engine-Level Analysis:** Allows individual engines to be examined in greater detail.
+- **Risk Analysis:** Presents fleet-wide risk distributions and trends.
+- **Model Performance Evaluation:** Provides access to the model's evaluation results.
+- **Historical Simulation:** Replays recorded engine operating cycles to demonstrate how risk classifications evolve over time.
 
-21 raw sensors + rolling mean/std per sensor (window = 5 cycles, grouped by engine so
-windows never span two engines) + 3 operating settings + `time_cycles`.
+## 3. Dataset
 
-## Model & evaluation methodology
+### NASA C-MAPSS Turbofan Engine Degradation Dataset
 
-`src/train.py` trains several XGBoost configurations (class-weighted, balanced
-sample-weight, and SMOTE variants) and tunes a Medium/High decision "boost" on a
-validation split carved out of the *training* engines only. The selected
-configuration is refit once on the full training set and evaluated **once** on the
-untouched `test_FD001` set — that test-set result is not used to retune anything
-afterward.
+PROGNOS uses the **NASA Commercial Modular Aero-Propulsion System Simulation (C-MAPSS)** dataset, specifically the FD001 subset.
 
-## Known limitation: High-risk recall
+The dataset contains simulated turbofan engine operating conditions and degradation patterns across multiple operating cycles.
 
-The original proposal targeted **≥80% recall on the High-risk class**. Both Random
-Forest and XGBoost were explored during development; the achieved result is reported
-plainly on the **Model Performance** page and in `artifacts/metrics.json` after you
-run training — whatever it is. If it falls short of 80%, that is documented as a
-genuine limitation rather than adjusted after the fact by manipulating thresholds,
-labels, or the test set. See the Model Performance page for the honest breakdown and
-a discussion of contributing factors (e.g. validation-based threshold search can
-overfit to validation noise when scanned over many combinations — the grid in
-`src/train.py` was deliberately narrowed from earlier, more exhaustive exploration for
-this reason).
+FD001 consists of:
 
-## Health score
+| Dataset | Description | Engines |
+|---|---|---:|
+| Training | Engines recorded until actual failure | 100 |
+| Testing | Engines recorded up to an earlier cutoff point | 100 |
+| RUL Reference | Actual remaining useful life at each test engine's final recorded cycle | 100 |
 
-```
-health_score = 100 × (P(Low)×1.0 + P(Medium)×0.5 + P(High)×0.0)
-```
+Each engine is represented by operational settings and 21 sensor measurements recorded over successive operating cycles.
 
-A probability-weighted "healthiness" score derived directly from the model's own
-class probabilities (weights in `src/config.py`). The same input always produces the
-same score — it is not an arbitrary visual number.
+### Dataset Features
 
-## Explainability
+The original dataset contains:
 
-`src/explainability.py` uses `shap.TreeExplainer` on the actual trained XGBoost model
-— this computes exact Shapley values for tree ensembles, not an approximation. The
-Explainability page shows per-prediction feature contributions and a global
-feature-importance view for the High-risk class.
+- Engine identifier (`unit_number`)
+- Operating cycle (`time_cycles`)
+- Three operational settings (`setting_1`, `setting_2`, `setting_3`)
+- Twenty-one sensor measurements (`sensor_1` to `sensor_21`)
 
-## Maintenance recommendations
+These measurements provide information about the engine's operating conditions and degradation behaviour.
 
-| Risk | Action | Urgency |
+### Remaining Useful Life (RUL)
+
+Remaining Useful Life represents the estimated number of operating cycles remaining before an engine reaches failure.
+
+It is derived from the dataset rather than supplied as a direct model input.
+
+For the training dataset, engines are observed until failure:
+
+\[
+RUL = C_{\max} - C_t
+\]
+
+Where:
+
+- \(C_{\max}\) is the final operating cycle of the engine.
+- \(C_t\) is the current operating cycle.
+
+The testing engines are truncated before failure. Their remaining useful life is therefore calculated using the reference RUL values supplied with the dataset.
+
+RUL is subsequently used to construct the classification labels.
+
+Importantly, RUL is excluded from the model's input features to prevent target leakage.
+
+## 4. Risk Classification
+
+Rather than predicting an exact failure date, PROGNOS formulates the problem as a three-class classification task.
+
+The RUL values are converted into the following risk categories:
+
+| Risk Category | RUL Condition | Interpretation |
 |---|---|---|
-| Low | Routine monitoring | Scheduled |
-| Medium | Increased monitoring / planned inspection | Plan within upcoming cycle |
-| High | Priority inspection | Immediate |
+| High | RUL ≤ 30 cycles | Elevated failure risk requiring priority inspection |
+| Medium | 30 < RUL ≤ 100 cycles | Increased risk requiring closer monitoring |
+| Low | RUL > 100 cycles | Lower estimated failure risk under current operating conditions |
 
-Full text lives in `src/config.py` under `RECOMMENDATIONS`.
+These thresholds are defined in the project configuration and applied consistently during target construction.
 
-## Live Simulation
+The classification approach allows the system to communicate equipment condition through actionable risk categories.
 
-Replays a **real, historical** engine's recorded cycles sequentially — it does not
-generate synthetic sensor data. It calls the exact same `model_service`,
-`health_score`, and `recommendations` modules as the rest of the dashboard, so nothing
-about the prediction logic is duplicated or different in the simulation.
+## 5. Feature Engineering and Preprocessing
 
-## Architecture
+Raw sensor measurements do not always capture the temporal behaviour associated with equipment degradation.
 
+PROGNOS therefore applies feature engineering to extract additional information from the historical sensor measurements.
+
+### Rolling Statistical Features
+
+For each of the 21 sensor measurements, the system calculates:
+
+- Rolling Mean
+- Rolling Standard Deviation
+
+A rolling window of five operating cycles is used.
+
+These features help capture changes in sensor behaviour over time, including variations in operating conditions and potential degradation patterns.
+
+Rolling calculations are grouped by engine to ensure that observations from different engines are never combined within the same window.
+
+### Final Feature Representation
+
+The engineered feature set consists of:
+
+| Feature Group | Number of Features |
+|---|---:|
+| Original sensor measurements | 21 |
+| Rolling means | 21 |
+| Rolling standard deviations | 21 |
+| Operational settings | 3 |
+| Operating cycle | 1 |
+| **Total** | **67** |
+
+The resulting representation provides the XGBoost classifier with both the original sensor measurements and additional temporal information.
+
+The same preprocessing implementation is used during model training and application inference to maintain consistency.
+
+## 6. Machine Learning Model
+
+### XGBoost Classification
+
+PROGNOS uses **Extreme Gradient Boosting (XGBoost)** as its primary classification algorithm.
+
+XGBoost is an ensemble learning technique that builds decision trees sequentially, with each successive tree learning from errors made by the previous trees.
+
+It is particularly useful for structured and tabular datasets and can model nonlinear relationships between operational sensor measurements and equipment failure risk.
+
+The model predicts one of three classes:
+
+- Low Risk
+- Medium Risk
+- High Risk
+
+### Model Training Strategy
+
+The training pipeline explores different model configurations to address class imbalance and improve classification performance.
+
+The investigated approaches include:
+
+- Class-weighted learning.
+- Balanced sample weighting.
+- SMOTE-based resampling.
+- Validation-based adjustment of classification decision preferences.
+
+Model selection and configuration tuning are performed using a validation split derived from the training engines.
+
+The selected configuration is subsequently refitted using the full training dataset and evaluated against the separate NASA FD001 testing dataset.
+
+The testing dataset is reserved for final evaluation rather than repeated model tuning.
+
+### Model Evaluation
+
+Because missing a high-risk engine can have significant maintenance implications, evaluation considers more than overall accuracy.
+
+The model is assessed using:
+
+| Metric | Purpose |
+|---|---|
+| Accuracy | Measures the proportion of correctly classified observations |
+| Precision | Measures how many predicted instances of a class are correct |
+| Recall | Measures how many actual instances of a class are identified |
+| F1-Score | Balances precision and recall |
+| Confusion Matrix | Shows the distribution of correct and incorrect classifications |
+
+Particular attention is given to High-risk recall because failing to identify an engine approaching failure is an important limitation in predictive maintenance applications.
+
+Actual evaluation results are available in the application's Model Performance section and the generated model metrics.
+
+## 7. Equipment Health Scoring
+
+In addition to risk classification, PROGNOS generates an equipment health score between 0 and 100.
+
+The score is derived directly from the probability distribution produced by the XGBoost classifier.
+
+The calculation is:
+
+\[
+HealthScore = 100 \times
+[P(Low) + 0.5P(Medium) + 0P(High)]
+\]
+
+Where:
+
+- \(P(Low)\) represents the predicted probability of Low risk.
+- \(P(Medium)\) represents the predicted probability of Medium risk.
+- \(P(High)\) represents the predicted probability of High risk.
+
+The weighting system assigns:
+
+| Risk Category | Health Weight |
+|---|---:|
+| Low | 1.0 |
+| Medium | 0.5 |
+| High | 0.0 |
+
+This produces a probability-weighted health indicator rather than an arbitrary score.
+
+A higher score indicates a more favourable predicted equipment condition, while a lower score indicates increased predicted failure risk.
+
+## 8. Explainable Artificial Intelligence (XAI)
+
+A key component of PROGNOS is model interpretability.
+
+Machine learning predictions are more useful in operational environments when users can understand the factors influencing the model's decisions.
+
+To address this, PROGNOS integrates **SHAP (SHapley Additive exPlanations)**.
+
+SHAP applies Shapley value concepts from cooperative game theory to quantify the contribution of individual features to a model prediction.
+
+The project uses SHAP's `TreeExplainer` with the trained XGBoost model.
+
+### Explainability Capabilities
+
+The application provides:
+
+**Individual Prediction Explanations**
+
+Identifies the sensor measurements and engineered features that contribute positively or negatively to an individual prediction.
+
+**Global Feature Importance**
+
+Provides an overview of the features that have the greatest influence on model predictions, including analysis of the High-risk class.
+
+This allows users to move beyond simply viewing a risk classification and investigate the underlying factors contributing to it.
+
+## 9. Maintenance Recommendations
+
+PROGNOS translates predicted risk categories into corresponding maintenance actions.
+
+| Risk Level | Recommended Action | Urgency |
+|---|---|---|
+| Low | Routine equipment monitoring | Scheduled |
+| Medium | Increased monitoring and planned inspection | Upcoming operating cycle |
+| High | Priority equipment inspection | Immediate |
+
+These recommendations provide a structured starting point for maintenance decisions.
+
+They are generated according to the predicted risk category and are intended to support, rather than replace, professional maintenance assessments.
+
+## 10. Historical Engine Simulation
+
+The application includes a historical simulation feature that replays recorded engine operating cycles sequentially.
+
+Rather than generating artificial sensor readings, the simulation uses historical observations from the NASA C-MAPSS dataset.
+
+Each cycle passes through the same prediction and health-scoring components used elsewhere in the application.
+
+This allows users to observe how an engine's predicted risk category and health score change as additional operating cycles are processed.
+
+The simulation demonstrates the system's ability to monitor changing equipment conditions over time.
+
+## 11. Application Architecture
+
+PROGNOS is structured into separate components responsible for the application interface, data processing, model training, prediction services, and explainability.
+
+### Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Core programming language |
+| Pandas | Data manipulation and preprocessing |
+| NumPy | Numerical computation |
+| Scikit-learn | Machine learning utilities and evaluation |
+| XGBoost | Failure-risk classification |
+| Imbalanced-learn | Class imbalance handling |
+| SHAP | Model explainability |
+| Streamlit | Interactive web application |
+| PyArrow | Data processing support |
+
+### Project Structure
+
+```text
+PROGNOS-Predictive-Maintenance-System/
+│
+├── artifacts/
+│   └── Trained model files, encoders and evaluation metrics
+│
+├── data/
+│   └── NASA C-MAPSS FD001 dataset
+│
+├── pages/
+│   ├── 1_Overview.py
+│   ├── 2_Fleet_Monitoring.py
+│   ├── 3_Engine_Analysis.py
+│   ├── 4_Risk_Analysis.py
+│   ├── 5_Explainability.py
+│   ├── 6_Maintenance.py
+│   ├── 7_Model_Performance.py
+│   └── 8_Live_Simulation.py
+│
+├── src/
+│   ├── config.py
+│   ├── preprocessing.py
+│   ├── train.py
+│   ├── model_service.py
+│   ├── health_score.py
+│   ├── explainability.py
+│   ├── recommendations.py
+│   ├── simulation.py
+│   ├── data_loader.py
+│   └── theme.py
+│
+├── static/
+│   └── Application static assets
+│
+├── app.py
+├── run_project.py
+├── requirements.txt
+├── INTEGRATION_NOTES.md
+└── README.md
 ```
-run_project.py            Integrated launcher: validates data, trains if needed, starts Streamlit
-app.py                    Streamlit entry point, readiness, theme, landing page
-pages/
-  1_Overview.py            Fleet snapshot + model status
-  2_Fleet_Monitoring.py    All engines, sortable/filterable table
-  3_Engine_Analysis.py     Single-engine deep dive
-  4_Risk_Analysis.py       Fleet-wide risk distribution & trends
-  5_Explainability.py      SHAP explanations
-  6_Maintenance.py         Prioritised maintenance queue
-  7_Model_Performance.py   Honest evaluation metrics
-  8_Live_Simulation.py     Sequential historical replay
-src/
-  config.py                Single source of truth: schema, thresholds, weights, theme
-  preprocessing.py         RUL construction + rolling-window features (train & infer)
-  train.py                 Training pipeline — run once, saves artifacts
-  model_service.py         Loads saved model, serves predictions to every page
-  health_score.py          Probability -> 0-100 score
-  explainability.py        SHAP TreeExplainer wrapper
-  recommendations.py       Risk label -> maintenance text
-  simulation.py             Live Simulation replay logic
-  data_loader.py           Cached loading of engineered features/metrics for pages
-  theme.py                  Shared CSS injection + risk badges
-artifacts/                 Created by train.py — model.json, encoder, metrics, etc.
-data/                      Place FD001 train/test/RUL files here (CSV or original TXT)
+
+### Core Components
+
+| Component | Responsibility |
+|---|---|
+| `app.py` | Main Streamlit application entry point |
+| `run_project.py` | Integrated launcher for dataset validation, model training and application startup |
+| `src/preprocessing.py` | RUL construction and rolling statistical feature engineering |
+| `src/train.py` | XGBoost model training, configuration selection and evaluation |
+| `src/model_service.py` | Loading the trained model and generating predictions |
+| `src/health_score.py` | Converting predicted probabilities into health scores |
+| `src/explainability.py` | Generating SHAP-based explanations |
+| `src/recommendations.py` | Generating maintenance recommendations |
+| `src/simulation.py` | Processing historical engine cycles |
+| `src/config.py` | Central configuration for thresholds, feature definitions and recommendations |
+
+The modular structure separates the machine learning pipeline from the dashboard interface, making the application easier to maintain and extend.
+
+## 12. Running the Application Locally
+
+### Prerequisites
+
+- Python 3.10 or later.
+- Git.
+- NASA C-MAPSS FD001 dataset files.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/tshegofatsotsamai/PROGNOS-Predictive-Maintenance-System.git
+
+cd PROGNOS-Predictive-Maintenance-System
 ```
 
-The dashboard and Live Simulation both call `model_service`, `health_score`, and
-`recommendations` — no prediction logic is duplicated between them.
-
-## Installation & running
+### Install Dependencies
 
 ```bash
 pip install -r requirements.txt
+```
 
-# Put the NASA FD001 files in data/. Either format is accepted:
-#   train_FD001.csv / test_FD001.csv / RUL_FD001.csv
-# or the original NASA whitespace files:
-#   train_FD001.txt / test_FD001.txt / RUL_FD001.txt
+### Prepare the Dataset
 
+Place the NASA FD001 training, testing and RUL reference files inside the `data/` directory.
+
+The application accepts either CSV or original NASA text files:
+
+```text
+data/
+├── train_FD001.csv
+├── test_FD001.csv
+└── RUL_FD001.csv
+```
+
+Alternatively, use the original `.txt` files.
+
+### Launch the Application
+
+```bash
 python run_project.py
 ```
 
-`run_project.py` is the integrated launcher. It validates the dataset, trains the
-model automatically when artifacts are missing, and then starts Streamlit. Use
-`python run_project.py --retrain` when you intentionally want a fresh model.
+The integrated launcher validates the dataset, trains the model when the required artifacts are missing, and starts the Streamlit application.
 
-CSV train/test files may use the documented project headers. The original NASA raw
-TXT format is parsed automatically and assigned the correct 26 C-MAPSS columns.
+To intentionally retrain the model:
 
-## Verification checklist
+```bash
+python run_project.py --retrain
+```
 
-- [x] Uses the actual trained XGBoost model (loaded from `artifacts/xgb_model.json`,
-      not retrained on app start)
-- [x] Preprocessing in the app is the same code path used during training
-      (`src/preprocessing.py`, imported by both `train.py` and the pages)
-- [x] Predictions are genuine model output, not hardcoded
-- [x] Health scores are reproducible from documented weights
-- [x] SHAP explanations are computed from the real model via `TreeExplainer`
-- [x] Recommendations map directly from the predicted risk label
-- [x] Live Simulation replays actual C-MAPSS test rows, in original order
-- [x] RUL/risk_label are excluded from the model's feature columns (no target leakage)
-- [x] No model results are fabricated — the Model Performance page reports whatever
-      `train.py` actually measured on the untouched test set
+The application can also be accessed through the hosted deployment:
+
+**[Launch PROGNOS](https://prognos-predictive-maintenance-system.streamlit.app/)**
+
+## 13. Limitations and Future Development
+
+Although PROGNOS demonstrates an end-to-end predictive maintenance workflow, several limitations should be considered.
+
+**Simulation-Based Dataset**
+
+The system uses NASA's simulated turbofan engine degradation dataset. Its performance should not be assumed to transfer directly to real industrial equipment without further validation.
+
+**Classification-Based Prediction**
+
+The system predicts failure-risk categories rather than estimating an exact time-to-failure value.
+
+**High-Risk Detection**
+
+Identifying engines approaching failure is particularly important. High-risk recall remains an important performance consideration, and the achieved evaluation results should be interpreted alongside precision and other class-specific metrics.
+
+**Operational Deployment**
+
+The application currently operates as a decision-support dashboard using historical dataset observations. It is not connected to live industrial sensors or production equipment.
+
+### Potential Future Improvements
+
+- Integration with real-time industrial sensor data.
+- Evaluation using additional industrial equipment datasets.
+- Investigation of time-series deep learning approaches such as LSTM networks.
+- Model drift monitoring and automated retraining.
+- Integration with industrial maintenance management systems.
+
+## 14. Intended Use
+
+PROGNOS is an academic machine learning and decision-support project developed to demonstrate predictive maintenance, classification, feature engineering, and explainable artificial intelligence.
+
+Its predictions and recommendations are intended for demonstration and research purposes.
+
+The system does not constitute a certified industrial diagnostic solution. High-risk predictions should be investigated and verified by qualified maintenance personnel before operational decisions are made.
+
+---
+
+## Author
+
+**Tshegofatso Samai**
+
+BSc Mathematical and Computer Science
+
+Sol Plaatje University
+
+**Project:** Final-Year Capstone Project  
+**Specialisation:** Artificial Intelligence and Machine Learning
+
+**Technologies:** Python · Machine Learning · XGBoost · SHAP · Streamlit
+
+[GitHub Profile](https://github.com/tshegofatsotsamai) · [PROGNOS Repository](https://github.com/tshegofatsotsamai/PROGNOS-Predictive-Maintenance-System) · [Live Application](https://prognos-predictive-maintenance-system.streamlit.app/)
